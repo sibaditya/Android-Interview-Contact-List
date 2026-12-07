@@ -5,7 +5,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -33,6 +39,7 @@ fun ContactListRoute(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     ContactListScreen(
         state = state,
+        onSearchChange = viewModel::onSearchChange,
         onNameChange = viewModel::onNameChange,
         onPhoneChange = viewModel::onPhoneChange,
         onAdd = viewModel::onAdd,
@@ -45,6 +52,7 @@ fun ContactListRoute(
 @Composable
 fun ContactListScreen(
     state: ContactListUiState,
+    onSearchChange: (String) -> Unit,
     onNameChange: (String) -> Unit,
     onPhoneChange: (String) -> Unit,
     onAdd: () -> Unit,
@@ -69,6 +77,22 @@ fun ContactListScreen(
             Modifier.padding(padding).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            OutlinedTextField(
+                value = state.searchQuery,
+                onValueChange = onSearchChange,
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Search contacts") },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (state.searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { onSearchChange("") }) {
+                            Icon(Icons.Default.Clear, contentDescription = "Clear search")
+                        }
+                    }
+                }
+            )
+
             if (state.isLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
 
             ContactForm(
@@ -86,11 +110,11 @@ fun ContactListScreen(
                 Text("Refresh from server")
             }
 
-            if (state.contacts.isEmpty() && !state.isLoading) {
-                Text("No contacts yet")
+            if (state.visibleContacts.isEmpty() && !state.isLoading) {
+                Text(if (state.activeQuery.isNotEmpty()) "No matching contacts" else "No contacts yet")
             } else {
                 ContactList(
-                    contacts = state.contacts,
+                    contacts = state.visibleContacts,
                     onClick = { onContactClick(it.id) }
                 )
             }
@@ -109,6 +133,7 @@ private fun ContactListScreenPreview() {
                     Contact(2, "Alan Turing", "555-0101")
                 )
             ),
+            onSearchChange = {},
             onNameChange = {},
             onPhoneChange = {},
             onAdd = {},

@@ -11,6 +11,10 @@ import com.example.contactbook.domain.usecase.SaveContactUseCase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -23,7 +27,22 @@ class ContactListViewModel(
     private val _uiState = MutableStateFlow(ContactListUiState())
     val uiState: StateFlow<ContactListUiState> = _uiState.asStateFlow()
 
+    private val queryInput = MutableStateFlow("")
+
+    @OptIn(FlowPreview::class)
+    private fun observeSearch() {
+        viewModelScope.launch {
+            queryInput
+                // Wait 300ms after typing stops once 3+ chars are entered; reset immediately otherwise.
+                .debounce { if (it.trim().length >= MIN_SEARCH_CHARS) SEARCH_DEBOUNCE_MS else 0L }
+                .map { it.trim().takeIf { q -> q.length >= MIN_SEARCH_CHARS } ?: "" }
+                .distinctUntilChanged()
+                .collect { q -> _uiState.update { it.copy(activeQuery = q) } }
+        }
+    }
+
     init {
+        observeSearch()
         viewModelScope.launch {
             getContacts().collect { list -> _uiState.update { it.copy(contacts = list) } }
         }
@@ -31,6 +50,11 @@ class ContactListViewModel(
     }
 
     fun onRefresh() = launchWithLoading { refreshContacts() }
+    fun onSearchChange(value: String) {
+        _uiState.update { it.copy(searchQuery = value) }
+        queryInput.value = value
+    }
+
     fun onNameChange(value: String) = _uiState.update { it.copy(name = value) }
     fun onPhoneChange(value: String) = _uiState.update { it.copy(phone = value) }
 
@@ -56,6 +80,9 @@ class ContactListViewModel(
     }
 
     companion object {
+        private const val MIN_SEARCH_CHARS = 3
+        private const val SEARCH_DEBOUNCE_MS = 300L
+
         val Factory = viewModelFactory {
             initializer {
                 val repo = ServiceLocator.contactRepository
